@@ -1,0 +1,108 @@
+#pragma once
+
+#include <atomic>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <stdexcept>
+#include <type_traits>
+#include <utility>
+#include <vector>
+
+#include "rapidqueue/core_types.hpp"
+#include "rapidqueue/type_traits.hpp"
+
+namespace rapidqueue {
+
+template <typename T>
+class spsc_ring_queue {
+    static_assert(is_supported_value_v<T>, "value type must be movable");
+
+public:
+    explicit spsc_ring_queue(std::size_t capacity)
+        : capacity_(normalize_capacity(capacity)),
+          mask_(capacity_ - 1),
+          slots_(capacity_) {}
+
+    std::size_t capacity() const noexcept { return capacity_; }
+
+    queue_errc try_push(const T& value) {
+        if (full_approx()) {
+            return queue_errc::full;
+        }
+
+        const auto tail = tail_.load(std::memory_order_relaxed);
+        slots_[index_of(tail)].emplace(value);
+        tail_.store(tail + 1, std::memory_order_release);
+        return queue_errc::ok;
+    }
+
+    queue_errc try_push(T&& value) {
+        if (full_approx()) {
+            return queue_errc::full;
+        }
+
+        const auto tail = tail_.load(std::memory_order_relaxed);
+        slots_[index_of(tail)].emplace(std::move(value));
+        tail_.store(tail + 1, std::memory_order_release);
+        return queue_errc::ok;
+    }
+
+    queue_errc try_pop(T& out) {
+        const auto head = head_.load(std::memory_order_relaxed);
+        const auto tail = tail_.load(std::memory_order_acquire);
+        if (head == tail) {
+            return queue_errc::empty;
+        }
+
+        auto& cell = slots_[index_of(head)];
+        out = std::move(*cell);
+        cell.reset();
+        head_.store(head + 1, std::memory_order_release);
+        return queue_errc::ok;
+    }
+
+    bool empty_approx() const noexcept {
+        const auto head = head_.load(std::memory_order_acquire);
+        const auto tail = tail_.load(std::memory_order_acquire);
+        return head == tail;
+    }
+
+    bool full_approx() const noexcept {
+        const auto head = head_.load(std::memory_order_acquire);
+        const auto tail = tail_.load(std::memory_order_acquire);
+        return (tail - head) >= capacity_;
+    }
+
+    std::size_t size_approx() const noexcept {
+        const auto head = head_.load(std::memory_order_acquire);
+        const auto tail = tail_.load(std::memory_order_acquire);
+        return static_cast<std::size_t>(tail - head);
+    }
+
+private:
+    static std::size_t normalize_capacity(std::size_t value) {
+        if (value < 2) {
+            throw std::invalid_argument("capacity must be >= 2");
+        }
+
+        std::size_t cap = 1;
+        while (cap < value) {
+            cap <<= 1;
+        }
+        return cap;
+    }
+
+    std::size_t index_of(std::uint64_t seq) const noexcept {
+        return static_cast<std::size_t>(seq) & mask_;
+    }
+
+    const std::size_t capacity_;
+    const std::size_t mask_;
+    std::vector<std::optional<T>> slots_;
+
+    alignas(k_cacheline_size) std::atomic<std::uint64_t> head_ {0};
+    alignas(k_cacheline_size) std::atomic<std::uint64_t> tail_ {0};
+};
+
+} // namespace rapidqueue

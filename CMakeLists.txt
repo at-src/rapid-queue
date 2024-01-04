@@ -27,4 +27,7 @@ target_include_directories(rapidqueue_core_types
     ${CMAKE_CURRENT_SOURCE_DIR}/include
 )
 
+add_library(rapidqueue_spsc INTERFACE)
+target_link_libraries(rapidqueue_spsc INTERFACE rapidqueue_core_types)
+
 enable_testing()
