@@ -21,4 +21,10 @@ FetchContent_Declare(
   URL https://github.com/google/benchmark/archive/refs/tags/v1.8.3.tar.gz
 )
 
+add_library(rapidqueue_core_types INTERFACE)
+target_include_directories(rapidqueue_core_types
+  INTERFACE
+    ${CMAKE_CURRENT_SOURCE_DIR}/include
+)
+
 enable_testing()
