@@ -1,0 +1,4 @@
+cmake==3.28.1
+ninja==1.11.1
+googletest==1.14.0
+google-benchmark==1.8.3
