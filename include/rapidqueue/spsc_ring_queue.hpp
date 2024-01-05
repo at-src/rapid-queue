@@ -19,6 +19,8 @@ class spsc_ring_queue {
     static_assert(is_supported_value_v<T>, "value type must be movable");
 
 public:
+    using value_type = T;
+
     explicit spsc_ring_queue(std::size_t capacity)
         : capacity_(normalize_capacity(capacity)),
           mask_(capacity_ - 1),

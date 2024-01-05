@@ -30,4 +30,54 @@ target_include_directories(rapidqueue_core_types
 add_library(rapidqueue_spsc INTERFACE)
 target_link_libraries(rapidqueue_spsc INTERFACE rapidqueue_core_types)
 
+add_library(rapidqueue_mpsc INTERFACE)
+target_link_libraries(rapidqueue_mpsc INTERFACE rapidqueue_core_types)
+
+add_library(rapidqueue_mpmc INTERFACE)
+target_link_libraries(rapidqueue_mpmc INTERFACE rapidqueue_core_types)
+
+add_library(rapidqueue_blocking INTERFACE)
+target_link_libraries(rapidqueue_blocking INTERFACE rapidqueue_core_types)
+
+add_library(rapidqueue_runtime INTERFACE)
+target_link_libraries(rapidqueue_runtime
+  INTERFACE
+    rapidqueue_mpmc
+    rapidqueue_mpsc
+    rapidqueue_blocking
+)
+
 enable_testing()
+
+FetchContent_MakeAvailable(googletest)
+include(GoogleTest)
+
+add_executable(rapidqueue_tests
+  tests/queue_basic_tests.cpp
+  tests/queue_mpmc_processor_tests.cpp
+)
+
+target_link_libraries(rapidqueue_tests
+  PRIVATE
+    GTest::gtest_main
+    rapidqueue_spsc
+    rapidqueue_mpsc
+    rapidqueue_mpmc
+    rapidqueue_blocking
+    rapidqueue_runtime
+)
+
+gtest_discover_tests(rapidqueue_tests)
+
+FetchContent_MakeAvailable(googlebenchmark)
+
+add_executable(rapidqueue_bench
+  bench/queue_bench.cpp
+)
+
+target_link_libraries(rapidqueue_bench
+  PRIVATE
+    benchmark::benchmark
+    rapidqueue_spsc
+    rapidqueue_mpsc
+)
