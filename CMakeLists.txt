@@ -55,6 +55,12 @@ target_link_libraries(rapidqueue_executor
     rapidqueue_runtime
 )
 
+add_library(rapidqueue_scheduled INTERFACE)
+target_link_libraries(rapidqueue_scheduled
+  INTERFACE
+    rapidqueue_executor
+)
+
 enable_testing()
 
 FetchContent_MakeAvailable(googletest)
@@ -66,6 +72,7 @@ add_executable(rapidqueue_tests
   tests/queue_mpmc_processor_tests.cpp
   tests/blocking_queue_tests.cpp
   tests/task_executor_tests.cpp
+  tests/scheduled_executor_tests.cpp
 )
 
 target_link_libraries(rapidqueue_tests
@@ -77,9 +84,10 @@ target_link_libraries(rapidqueue_tests
     rapidqueue_blocking
     rapidqueue_runtime
     rapidqueue_executor
+    rapidqueue_scheduled
 )
 
-gtest_discover_tests(rapidqueue_tests)
+gtest_discover_tests(rapidqueue_tests DISCOVERY_MODE PRE_TEST)
 
 FetchContent_MakeAvailable(googlebenchmark)
 
@@ -107,4 +115,7 @@ if(RAPIDQUEUE_BUILD_EXAMPLES)
 
   add_executable(rapidqueue_example_executor examples/task_executor_example.cpp)
   target_link_libraries(rapidqueue_example_executor PRIVATE rapidqueue_executor)
+
+  add_executable(rapidqueue_example_scheduled examples/scheduled_executor_example.cpp)
+  target_link_libraries(rapidqueue_example_scheduled PRIVATE rapidqueue_scheduled)
 endif()
