@@ -9,6 +9,8 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+option(RAPIDQUEUE_BUILD_EXAMPLES "build example programs" ON)
+
 include(FetchContent)
 
 FetchContent_Declare(
@@ -55,6 +57,7 @@ include(GoogleTest)
 add_executable(rapidqueue_tests
   tests/queue_basic_tests.cpp
   tests/queue_mpmc_processor_tests.cpp
+  tests/blocking_queue_tests.cpp
 )
 
 target_link_libraries(rapidqueue_tests
@@ -80,4 +83,16 @@ target_link_libraries(rapidqueue_bench
     benchmark::benchmark
     rapidqueue_spsc
     rapidqueue_mpsc
+    rapidqueue_mpmc
 )
+
+if(RAPIDQUEUE_BUILD_EXAMPLES)
+  add_executable(rapidqueue_example_pipeline examples/pipeline_example.cpp)
+  target_link_libraries(rapidqueue_example_pipeline PRIVATE rapidqueue_runtime)
+
+  add_executable(rapidqueue_example_fan_in examples/fan_in_example.cpp)
+  target_link_libraries(rapidqueue_example_fan_in PRIVATE rapidqueue_mpsc)
+
+  add_executable(rapidqueue_example_request_reply examples/request_reply_example.cpp)
+  target_link_libraries(rapidqueue_example_request_reply PRIVATE rapidqueue_runtime)
+endif()

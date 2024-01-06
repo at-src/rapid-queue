@@ -3,15 +3,17 @@
 #include <atomic>
 #include <chrono>
 #include <functional>
+#include <memory>
 #include <thread>
 #include <type_traits>
 #include <utility>
-#include <vector>
 
 #include "rapidqueue/backoff_policy.hpp"
-#include "rapidqueue/blocking_queue.hpp"
 #include "rapidqueue/mpsc_ring_queue.hpp"
 #include "rapidqueue/mpmc_ring_queue.hpp"
+#include "rapidqueue/queue_processor_config.hpp"
+#include "rapidqueue/result_receiver.hpp"
+#include "rapidqueue/worker_pool.hpp"
 
 namespace rapidqueue {
 
@@ -20,20 +22,21 @@ class queue_processor {
     static_assert(std::is_move_constructible_v<Task>, "task must be movable");
     static_assert(std::is_move_constructible_v<Result>, "result must be movable");
 
+    struct task_envelope {
+        Task task;
+        std::shared_ptr<result_receiver<Result>> receiver;
+    };
+
 public:
     using handler_type = std::function<Result(Task)>;
 
-    queue_processor(
-        std::size_t task_capacity,
-        std::size_t result_capacity,
-        std::size_t worker_count,
-        handler_type handler)
-        : task_queue_(blocking_queue<mpmc_ring_queue<Task>>(mpmc_ring_queue<Task>(task_capacity))),
-          result_queue_(result_capacity),
+    explicit queue_processor(queue_processor_config cfg, handler_type handler)
+        : cfg_(cfg),
+          task_queue_(cfg.task_capacity),
+          result_queue_(cfg.result_capacity),
           running_(false),
-          handler_(std::move(handler)) {
-        workers_.reserve(worker_count);
-    }
+          handler_(std::move(handler)),
+          workers_(cfg.worker_count) {}
 
     ~queue_processor() {
         stop();
@@ -45,9 +48,9 @@ public:
             return;
         }
 
-        for (std::size_t i = 0; i < workers_.capacity(); ++i) {
-            workers_.emplace_back([this]() { worker_loop(); });
-        }
+        workers_.start([this]() {
+            worker_tick();
+        });
     }
 
     void stop() {
@@ -56,21 +59,57 @@ public:
             return;
         }
 
-        task_queue_.close();
-        for (auto& t : workers_) {
-            if (t.joinable()) {
-                t.join();
-            }
-        }
-        workers_.clear();
+        workers_.stop();
     }
 
     queue_errc submit(const Task& task) {
-        return task_queue_.push(task);
+        task_envelope env { task, nullptr };
+        backoff_policy backoff;
+        while (running_.load(std::memory_order_acquire)) {
+            if (task_queue_.try_push(std::move(env)) == queue_errc::ok) {
+                return queue_errc::ok;
+            }
+            backoff.pause();
+        }
+        return queue_errc::closed;
     }
 
     queue_errc submit(Task&& task) {
-        return task_queue_.push(std::move(task));
+        task_envelope env { std::move(task), nullptr };
+        backoff_policy backoff;
+        while (running_.load(std::memory_order_acquire)) {
+            if (task_queue_.try_push(std::move(env)) == queue_errc::ok) {
+                return queue_errc::ok;
+            }
+            backoff.pause();
+        }
+        return queue_errc::closed;
+    }
+
+    std::shared_ptr<result_receiver<Result>> submit_async(const Task& task) {
+        auto rx = std::make_shared<result_receiver<Result>>();
+        task_envelope env { task, rx };
+        backoff_policy backoff;
+        while (running_.load(std::memory_order_acquire)) {
+            if (task_queue_.try_push(std::move(env)) == queue_errc::ok) {
+                return rx;
+            }
+            backoff.pause();
+        }
+        return nullptr;
+    }
+
+    std::shared_ptr<result_receiver<Result>> submit_async(Task&& task) {
+        auto rx = std::make_shared<result_receiver<Result>>();
+        task_envelope env { std::move(task), rx };
+        backoff_policy backoff;
+        while (running_.load(std::memory_order_acquire)) {
+            if (task_queue_.try_push(std::move(env)) == queue_errc::ok) {
+                return rx;
+            }
+            backoff.pause();
+        }
+        return nullptr;
     }
 
     queue_errc try_get_result(Result& out) {
@@ -97,30 +136,35 @@ public:
     }
 
 private:
-    void worker_loop() {
-        while (running_.load(std::memory_order_acquire)) {
-            Task task;
-            const auto rc = task_queue_.pop_for(task, std::chrono::milliseconds(5));
-            if (rc == queue_errc::closed) {
-                return;
-            }
-            if (rc != queue_errc::ok) {
-                continue;
-            }
+    void worker_tick() {
+        task_envelope env { Task{}, nullptr };
+        const auto rc = task_queue_.try_pop(env);
+        if (rc == queue_errc::empty) {
+            std::this_thread::sleep_for(cfg_.worker_poll);
+            return;
+        }
+        if (rc != queue_errc::ok) {
+            return;
+        }
 
-            Result result = handler_(std::move(task));
-            backoff_policy backoff;
-            while (result_queue_.try_push(std::move(result)) != queue_errc::ok) {
-                backoff.pause();
-            }
+        Result result = handler_(std::move(env.task));
+        if (env.receiver) {
+            env.receiver->set_value(std::move(result));
+            return;
+        }
+
+        backoff_policy backoff;
+        while (result_queue_.try_push(std::move(result)) != queue_errc::ok) {
+            backoff.pause();
         }
     }
 
-    blocking_queue<mpmc_ring_queue<Task>> task_queue_;
+    queue_processor_config cfg_;
+    mpmc_ring_queue<task_envelope> task_queue_;
     mpsc_ring_queue<Result> result_queue_;
-    std::vector<std::thread> workers_;
     std::atomic<bool> running_;
     handler_type handler_;
+    worker_pool workers_;
 };
 
 } // namespace rapidqueue

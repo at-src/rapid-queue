@@ -58,10 +58,13 @@ TEST(mpmc_ring_queue_tests, multithread_roundtrip) {
 }
 
 TEST(queue_processor_tests, processes_tasks_and_returns_results) {
+    rapidqueue::queue_processor_config cfg;
+    cfg.worker_count = 4;
+    cfg.task_capacity = 1024;
+    cfg.result_capacity = 1024;
+
     rapidqueue::queue_processor<int, int> processor(
-        1024,
-        1024,
-        4,
+        cfg,
         [](int v) { return v * v; }
     );
 
@@ -83,4 +86,26 @@ TEST(queue_processor_tests, processes_tasks_and_returns_results) {
 
     processor.stop();
     EXPECT_EQ(got, count);
+}
+
+TEST(queue_processor_tests, async_receiver_path) {
+    rapidqueue::queue_processor_config cfg;
+    cfg.worker_count = 2;
+    cfg.task_capacity = 128;
+    cfg.result_capacity = 128;
+
+    rapidqueue::queue_processor<int, int> processor(
+        cfg,
+        [](int v) { return v + 7; }
+    );
+
+    processor.start();
+    auto rx = processor.submit_async(5);
+    ASSERT_TRUE(rx != nullptr);
+
+    int out = 0;
+    ASSERT_TRUE(rx->wait_for(out, std::chrono::milliseconds(200)));
+    EXPECT_EQ(out, 12);
+
+    processor.stop();
 }
