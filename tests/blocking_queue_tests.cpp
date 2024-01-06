@@ -7,7 +7,8 @@
 
 TEST(blocking_queue_tests, close_unblocks_waiting_pop) {
     rapidqueue::blocking_queue<rapidqueue::spsc_ring_queue<int>> q(
-        rapidqueue::spsc_ring_queue<int>(8)
+        std::in_place,
+        8
     );
 
     std::atomic<bool> done {false};
@@ -27,7 +28,8 @@ TEST(blocking_queue_tests, close_unblocks_waiting_pop) {
 
 TEST(blocking_queue_tests, push_pop_for_roundtrip) {
     rapidqueue::blocking_queue<rapidqueue::spsc_ring_queue<int>> q(
-        rapidqueue::spsc_ring_queue<int>(8)
+        std::in_place,
+        8
     );
 
     EXPECT_EQ(q.push_for(17, std::chrono::milliseconds(20)), rapidqueue::queue_errc::ok);

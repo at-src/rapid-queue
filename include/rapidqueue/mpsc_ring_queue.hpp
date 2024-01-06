@@ -87,6 +87,33 @@ public:
         return queue_errc::ok;
     }
 
+    template <typename InputIt>
+    std::size_t try_push_bulk(InputIt first, InputIt last) {
+        std::size_t pushed = 0;
+        while (first != last) {
+            if (try_push(*first) != queue_errc::ok) {
+                break;
+            }
+            ++first;
+            ++pushed;
+        }
+        return pushed;
+    }
+
+    template <typename OutputIt>
+    std::size_t try_pop_bulk(OutputIt out, std::size_t max_count) {
+        std::size_t popped = 0;
+        T value{};
+        while (popped < max_count) {
+            if (try_pop(value) != queue_errc::ok) {
+                break;
+            }
+            *out++ = std::move(value);
+            ++popped;
+        }
+        return popped;
+    }
+
     bool empty_approx() const noexcept {
         const auto head = head_.load(std::memory_order_acquire);
         const auto tail = tail_.load(std::memory_order_acquire);

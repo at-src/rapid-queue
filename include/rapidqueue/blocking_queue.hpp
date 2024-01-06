@@ -12,8 +12,9 @@ namespace rapidqueue {
 template <typename Queue>
 class blocking_queue {
 public:
-    explicit blocking_queue(Queue queue)
-        : queue_(std::move(queue)) {}
+    template <typename... Args>
+    explicit blocking_queue(std::in_place_t, Args&&... args)
+        : queue_(std::forward<Args>(args)...) {}
 
     queue_errc push(const typename Queue::value_type& value) {
         std::unique_lock<std::mutex> lock(mu_);

@@ -1,2 +1,14 @@
 /build/
+/build-*/
 /.vscode/
+
+# cmake generated
+/CMakeFiles/
+/CMakeCache.txt
+/cmake_install.cmake
+/compile_commands.json
+/Makefile
+
+# test/benchmark outputs
+/Testing/
+/*.log

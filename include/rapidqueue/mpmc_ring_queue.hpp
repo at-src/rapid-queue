@@ -26,8 +26,17 @@ class mpmc_ring_queue {
 
         cell(const cell&) = delete;
         cell& operator=(const cell&) = delete;
-        cell(cell&&) = delete;
-        cell& operator=(cell&&) = delete;
+        cell(cell&& other) noexcept
+            : seq(other.seq.load(std::memory_order_relaxed)),
+              data(std::move(other.data)) {}
+
+        cell& operator=(cell&& other) noexcept {
+            if (this != &other) {
+                seq.store(other.seq.load(std::memory_order_relaxed), std::memory_order_relaxed);
+                data = std::move(other.data);
+            }
+            return *this;
+        }
     };
 
 public:
@@ -114,6 +123,33 @@ public:
 
             pos = dequeue_pos_.load(std::memory_order_relaxed);
         }
+    }
+
+    template <typename InputIt>
+    std::size_t try_push_bulk(InputIt first, InputIt last) {
+        std::size_t pushed = 0;
+        while (first != last) {
+            if (try_push(*first) != queue_errc::ok) {
+                break;
+            }
+            ++first;
+            ++pushed;
+        }
+        return pushed;
+    }
+
+    template <typename OutputIt>
+    std::size_t try_pop_bulk(OutputIt out, std::size_t max_count) {
+        std::size_t popped = 0;
+        T value{};
+        while (popped < max_count) {
+            if (try_pop(value) != queue_errc::ok) {
+                break;
+            }
+            *out++ = std::move(value);
+            ++popped;
+        }
+        return popped;
     }
 
     bool empty_approx() const noexcept {
