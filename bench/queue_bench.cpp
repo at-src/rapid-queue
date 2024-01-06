@@ -1,4 +1,6 @@
 #include <atomic>
+#include <chrono>
+#include <future>
 #include <thread>
 #include <vector>
 
@@ -6,7 +8,9 @@
 
 #include "rapidqueue/mpsc_ring_queue.hpp"
 #include "rapidqueue/mpmc_ring_queue.hpp"
+#include "rapidqueue/batch_processor.hpp"
 #include "rapidqueue/spsc_ring_queue.hpp"
+#include "rapidqueue/throttled_executor.hpp"
 
 static void BM_spsc_roundtrip(benchmark::State& state) {
     rapidqueue::spsc_ring_queue<int> q(1 << 14);
@@ -106,8 +110,53 @@ static void BM_mpmc_contended(benchmark::State& state) {
     }
 }
 
+static void BM_batch_processor_submit(benchmark::State& state) {
+    for (auto _ : state) {
+        std::atomic<int> seen {0};
+        rapidqueue::batch_processor<int> p(
+            16,
+            std::chrono::milliseconds(10),
+            [&seen](std::vector<int> batch) {
+                seen.fetch_add(static_cast<int>(batch.size()), std::memory_order_relaxed);
+            },
+            2,
+            1024
+        );
+
+        p.start();
+        for (int i = 0; i < 500; ++i) {
+            p.submit(i);
+        }
+        p.stop();
+        benchmark::DoNotOptimize(seen.load(std::memory_order_relaxed));
+    }
+}
+
+static void BM_throttled_executor_submit(benchmark::State& state) {
+    for (auto _ : state) {
+        rapidqueue::throttled_executor ex(4, 1024, 100000.0, 1000.0);
+        ex.start();
+
+        constexpr int count = 256;
+        std::vector<std::future<int>> futures;
+        futures.reserve(count);
+        for (int i = 0; i < count; ++i) {
+            futures.push_back(ex.submit_limited([i]() { return i + 1; }, 1.0));
+        }
+
+        int total = 0;
+        for (auto& f : futures) {
+            total += f.get();
+        }
+        ex.stop();
+        benchmark::DoNotOptimize(total);
+    }
+}
+
 BENCHMARK(BM_spsc_roundtrip);
 BENCHMARK(BM_mpsc_contended)->Arg(2)->Arg(4)->Arg(8);
 BENCHMARK(BM_mpmc_contended)->Args({4, 2})->Args({4, 4})->Args({8, 4});
+BENCHMARK(BM_batch_processor_submit);
+BENCHMARK(BM_throttled_executor_submit);
 
 BENCHMARK_MAIN();
