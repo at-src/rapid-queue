@@ -61,6 +61,12 @@ target_link_libraries(rapidqueue_scheduled
     rapidqueue_executor
 )
 
+add_library(rapidqueue_retry INTERFACE)
+target_link_libraries(rapidqueue_retry
+  INTERFACE
+    rapidqueue_executor
+)
+
 enable_testing()
 
 FetchContent_MakeAvailable(googletest)
@@ -73,6 +79,7 @@ add_executable(rapidqueue_tests
   tests/blocking_queue_tests.cpp
   tests/task_executor_tests.cpp
   tests/scheduled_executor_tests.cpp
+  tests/retry_executor_tests.cpp
 )
 
 target_link_libraries(rapidqueue_tests
@@ -85,6 +92,7 @@ target_link_libraries(rapidqueue_tests
     rapidqueue_runtime
     rapidqueue_executor
     rapidqueue_scheduled
+    rapidqueue_retry
 )
 
 gtest_discover_tests(rapidqueue_tests DISCOVERY_MODE PRE_TEST)
@@ -118,4 +126,7 @@ if(RAPIDQUEUE_BUILD_EXAMPLES)
 
   add_executable(rapidqueue_example_scheduled examples/scheduled_executor_example.cpp)
   target_link_libraries(rapidqueue_example_scheduled PRIVATE rapidqueue_scheduled)
+
+  add_executable(rapidqueue_example_retry examples/retry_executor_example.cpp)
+  target_link_libraries(rapidqueue_example_retry PRIVATE rapidqueue_retry)
 endif()
