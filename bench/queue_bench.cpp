@@ -9,6 +9,8 @@
 #include "rapidqueue/mpsc_ring_queue.hpp"
 #include "rapidqueue/mpmc_ring_queue.hpp"
 #include "rapidqueue/batch_processor.hpp"
+#include "rapidqueue/keyed_executor.hpp"
+#include "rapidqueue/observed_executor.hpp"
 #include "rapidqueue/spsc_ring_queue.hpp"
 #include "rapidqueue/throttled_executor.hpp"
 
@@ -153,10 +155,56 @@ static void BM_throttled_executor_submit(benchmark::State& state) {
     }
 }
 
+static void BM_keyed_executor_submit(benchmark::State& state) {
+    const int shards = static_cast<int>(state.range(0));
+
+    for (auto _ : state) {
+        rapidqueue::keyed_executor<int> ex(static_cast<std::size_t>(shards), 1, 1024);
+        ex.start();
+
+        constexpr int count = 256;
+        std::vector<std::future<int>> futures;
+        futures.reserve(count);
+        for (int i = 0; i < count; ++i) {
+            futures.push_back(ex.submit(i % 64, [i]() { return i + 1; }));
+        }
+
+        int total = 0;
+        for (auto& f : futures) {
+            total += f.get();
+        }
+
+        ex.stop();
+        benchmark::DoNotOptimize(total);
+    }
+}
+
+static void BM_observed_executor_submit(benchmark::State& state) {
+    for (auto _ : state) {
+        rapidqueue::observed_executor ex(4, 1024);
+        ex.start();
+
+        constexpr int count = 200;
+        std::vector<std::future<void>> futures;
+        futures.reserve(count);
+        for (int i = 0; i < count; ++i) {
+            futures.push_back(ex.submit([]() {}));
+        }
+        for (auto& f : futures) {
+            f.get();
+        }
+
+        ex.stop();
+        benchmark::DoNotOptimize(ex.stats().completed);
+    }
+}
+
 BENCHMARK(BM_spsc_roundtrip);
 BENCHMARK(BM_mpsc_contended)->Arg(2)->Arg(4)->Arg(8);
 BENCHMARK(BM_mpmc_contended)->Args({4, 2})->Args({4, 4})->Args({8, 4});
 BENCHMARK(BM_batch_processor_submit);
 BENCHMARK(BM_throttled_executor_submit);
+BENCHMARK(BM_keyed_executor_submit)->Arg(2)->Arg(4)->Arg(8);
+BENCHMARK(BM_observed_executor_submit);
 
 BENCHMARK_MAIN();
