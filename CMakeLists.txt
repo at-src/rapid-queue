@@ -85,6 +85,12 @@ target_link_libraries(rapidqueue_keyed
     rapidqueue_executor
 )
 
+add_library(rapidqueue_guarded INTERFACE)
+target_link_libraries(rapidqueue_guarded
+  INTERFACE
+    rapidqueue_executor
+)
+
 enable_testing()
 
 FetchContent_MakeAvailable(googletest)
@@ -101,6 +107,7 @@ add_executable(rapidqueue_tests
   tests/batch_processor_tests.cpp
   tests/throttled_executor_tests.cpp
   tests/keyed_executor_tests.cpp
+  tests/guarded_executor_tests.cpp
 )
 
 target_link_libraries(rapidqueue_tests
@@ -117,6 +124,7 @@ target_link_libraries(rapidqueue_tests
     rapidqueue_batch
     rapidqueue_throttled
     rapidqueue_keyed
+    rapidqueue_guarded
 )
 
 gtest_discover_tests(rapidqueue_tests DISCOVERY_MODE PRE_TEST)
@@ -162,4 +170,7 @@ if(RAPIDQUEUE_BUILD_EXAMPLES)
 
   add_executable(rapidqueue_example_keyed examples/keyed_executor_example.cpp)
   target_link_libraries(rapidqueue_example_keyed PRIVATE rapidqueue_keyed)
+
+  add_executable(rapidqueue_example_guarded examples/guarded_executor_example.cpp)
+  target_link_libraries(rapidqueue_example_guarded PRIVATE rapidqueue_guarded)
 endif()
